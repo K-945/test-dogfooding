@@ -2,10 +2,13 @@ import { ss } from '@/utils/storage'
 
 const LOCAL_NAME = 'settingsStorage'
 
+export type ModelType = 'gpt-3.5-turbo' | 'gpt-3.5-turbo-16k' | 'gpt-4' | 'gpt-4-32k' | 'gpt-4-turbo-preview' | 'gpt-4o' | 'gpt-4o-mini'
+
 export interface SettingsState {
   systemMessage: string
   temperature: number
   top_p: number
+  model: ModelType
 }
 
 export function defaultSetting(): SettingsState {
@@ -13,6 +16,7 @@ export function defaultSetting(): SettingsState {
     systemMessage: 'You are ChatGPT, a large language model trained by OpenAI. Follow the user\'s instructions carefully. Respond using markdown.',
     temperature: 0.8,
     top_p: 1,
+    model: 'gpt-3.5-turbo',
   }
 }
 
