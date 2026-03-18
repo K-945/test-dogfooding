@@ -1,8 +1,7 @@
 <script lang="ts" setup>
 import { computed, nextTick } from 'vue'
-import { NTag } from 'naive-ui'
 import { HoverButton, SvgIcon } from '@/components/common'
-import { useAppStore, useChatStore, useSettingStore } from '@/store'
+import { useAppStore, useChatStore } from '@/store'
 
 interface Props {
   usingContext: boolean
@@ -19,11 +18,9 @@ const emit = defineEmits<Emit>()
 
 const appStore = useAppStore()
 const chatStore = useChatStore()
-const settingStore = useSettingStore()
 
 const collapsed = computed(() => appStore.siderCollapsed)
 const currentChatHistory = computed(() => chatStore.getChatHistoryByCurrentActive)
-const currentModel = computed(() => settingStore.model)
 
 function handleUpdateCollapsed() {
   appStore.setSiderCollapsed(!collapsed.value)
@@ -64,11 +61,6 @@ function toggleUsingContext() {
       >
         {{ currentChatHistory?.title ?? '' }}
       </h1>
-      <div class="mr-2">
-        <NTag type="success" size="small" round>
-          {{ currentModel }}
-        </NTag>
-      </div>
       <div class="flex items-center space-x-2">
         <HoverButton @click="toggleUsingContext">
           <span class="text-xl" :class="{ 'text-[#4b9e5f]': usingContext, 'text-[#a8071a]': !usingContext }">

@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
-import { NButton, NInput, NSelect, NSlider, useMessage } from 'naive-ui'
+import { NButton, NInput, NSlider, NSelect, useMessage } from 'naive-ui'
 import { useSettingStore } from '@/store'
-import type { ModelType, SettingsState } from '@/store/modules/settings/helper'
+import type { SettingsState } from '@/store/modules/settings/helper'
 import { t } from '@/locales'
 
 const settingStore = useSettingStore()
@@ -15,25 +15,24 @@ const temperature = ref(settingStore.temperature ?? 0.5)
 
 const top_p = ref(settingStore.top_p ?? 1)
 
-const model = computed({
-  get() {
-    return settingStore.model
-  },
-  set(value: ModelType) {
-    settingStore.updateSetting({ model: value })
-    ms.success(t('common.success'))
-  },
-})
+const model = ref(settingStore.model ?? 'gpt-3.5-turbo')
 
-const modelOptions: { label: string; value: ModelType }[] = [
-  { label: 'GPT-3.5 Turbo', value: 'gpt-3.5-turbo' },
-  { label: 'GPT-3.5 Turbo 16K', value: 'gpt-3.5-turbo-16k' },
-  { label: 'GPT-4', value: 'gpt-4' },
-  { label: 'GPT-4 32K', value: 'gpt-4-32k' },
-  { label: 'GPT-4 Turbo', value: 'gpt-4-turbo-preview' },
-  { label: 'GPT-4o', value: 'gpt-4o' },
-  { label: 'GPT-4o Mini', value: 'gpt-4o-mini' },
+interface ModelOption {
+  label: string
+  value: string
+  description: string
+}
+
+const modelOptions: ModelOption[] = [
+  { label: 'GPT-3.5 Turbo', value: 'gpt-3.5-turbo', description: '4K context, 快速响应' },
+  { label: 'GPT-4', value: 'gpt-4', description: '8K context, 更强能力' },
+  { label: 'GPT-4 32K', value: 'gpt-4-32k', description: '32K context, 超长对话' },
 ]
+
+const currentModelDescription = computed(() => {
+  const option = modelOptions.find(o => o.value === model.value)
+  return option?.description ?? ''
+})
 
 function updateSettings(options: Partial<SettingsState>) {
   settingStore.updateSetting(options)
@@ -51,10 +50,18 @@ function handleReset() {
   <div class="p-4 space-y-5 min-h-[200px]">
     <div class="space-y-6">
       <div class="flex items-center space-x-4">
-        <span class="flex-shrink-0 w-[120px]">模型选择</span>
-        <div class="w-[200px]">
-          <NSelect v-model:value="model" :options="modelOptions" />
+        <span class="flex-shrink-0 w-[120px]">{{ $t('setting.model') }}</span>
+        <div class="flex-1">
+          <NSelect
+            v-model:value="model"
+            :options="modelOptions"
+            @update:value="value => updateSettings({ model: value })"
+          />
         </div>
+      </div>
+      <div v-if="currentModelDescription" class="flex items-center space-x-4">
+        <span class="flex-shrink-0 w-[120px]" />
+        <span class="text-sm text-gray-500">{{ currentModelDescription }}</span>
       </div>
       <div class="flex items-center space-x-4">
         <span class="flex-shrink-0 w-[120px]">{{ $t('setting.role') }}</span>

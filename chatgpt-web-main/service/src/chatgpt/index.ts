@@ -14,6 +14,30 @@ const { HttpsProxyAgent } = httpsProxyAgent
 
 dotenv.config()
 
+interface ModelConfig {
+  maxModelTokens: number
+  maxResponseTokens: number
+}
+
+const MODEL_CONFIGS: Record<string, ModelConfig> = {
+  'gpt-3.5-turbo': { maxModelTokens: 4096, maxResponseTokens: 2048 },
+  'gpt-3.5-turbo-0301': { maxModelTokens: 4096, maxResponseTokens: 2048 },
+  'gpt-4': { maxModelTokens: 8192, maxResponseTokens: 2048 },
+  'gpt-4-0314': { maxModelTokens: 8192, maxResponseTokens: 2048 },
+  'gpt-4-32k': { maxModelTokens: 32768, maxResponseTokens: 8192 },
+  'gpt-4-32k-0314': { maxModelTokens: 32768, maxResponseTokens: 8192 },
+}
+
+function getModelConfig(modelName: string): ModelConfig {
+  const lowerModel = modelName.toLowerCase()
+  for (const key of Object.keys(MODEL_CONFIGS)) {
+    if (lowerModel.includes(key)) {
+      return MODEL_CONFIGS[key]
+    }
+  }
+  return MODEL_CONFIGS['gpt-3.5-turbo']
+}
+
 const ErrorCodeMessage: Record<string, string> = {
   401: '[OpenAI] 提供错误的API密钥 | Incorrect API key provided',
   403: '[OpenAI] 服务器拒绝访问，请稍后再试 | Server refused to access, please try again later',
@@ -27,72 +51,51 @@ const timeoutMs: number = !isNaN(+process.env.TIMEOUT_MS) ? +process.env.TIMEOUT
 const disableDebug: boolean = process.env.OPENAI_API_DISABLE_DEBUG === 'true'
 
 let apiModel: ApiModel
-const defaultModel = isNotEmptyString(process.env.OPENAI_API_MODEL) ? process.env.OPENAI_API_MODEL : 'gpt-3.5-turbo'
+const model = isNotEmptyString(process.env.OPENAI_API_MODEL) ? process.env.OPENAI_API_MODEL : 'gpt-3.5-turbo'
 
 if (!isNotEmptyString(process.env.OPENAI_API_KEY) && !isNotEmptyString(process.env.OPENAI_ACCESS_TOKEN))
   throw new Error('Missing OPENAI_API_KEY or OPENAI_ACCESS_TOKEN environment variable')
 
 let api: ChatGPTAPI | ChatGPTUnofficialProxyAPI
 
-// 根据模型创建 API 实例的函数
-function createChatGPTAPI(selectedModel: string): ChatGPTAPI {
-  const OPENAI_API_BASE_URL = process.env.OPENAI_API_BASE_URL
-  const OPENAI_API_KEY = process.env.OPENAI_API_KEY
-
-  const options: ChatGPTAPIOptions = {
-    apiKey: OPENAI_API_KEY,
-    completionParams: { model: selectedModel },
-    debug: !disableDebug,
-  }
-
-  // 根据模型设置不同的 token 限制
-  if (selectedModel.toLowerCase().includes('gpt-4')) {
-    // if use 32k model
-    if (selectedModel.toLowerCase().includes('32k')) {
-      options.maxModelTokens = 32768
-      options.maxResponseTokens = 8192
-    }
-    // gpt-4o models have higher limits
-    else if (selectedModel.toLowerCase().includes('gpt-4o')) {
-      options.maxModelTokens = 128000
-      options.maxResponseTokens = 4096
-    }
-    else {
-      options.maxModelTokens = 8192
-      options.maxResponseTokens = 2048
-    }
-  }
-  // gpt-3.5-turbo-16k
-  else if (selectedModel.toLowerCase().includes('16k')) {
-    options.maxModelTokens = 16384
-    options.maxResponseTokens = 4096
-  }
-  // default for gpt-3.5-turbo
-  else {
-    options.maxModelTokens = 4096
-    options.maxResponseTokens = 1024
-  }
-
-  if (isNotEmptyString(OPENAI_API_BASE_URL))
-    options.apiBaseUrl = `${OPENAI_API_BASE_URL}/v1`
-
-  setupProxy(options)
-
-  return new ChatGPTAPI({ ...options })
-}
-
 (async () => {
   // More Info: https://github.com/transitive-bullshit/chatgpt-api
 
   if (isNotEmptyString(process.env.OPENAI_API_KEY)) {
-    api = createChatGPTAPI(defaultModel)
+    const OPENAI_API_BASE_URL = process.env.OPENAI_API_BASE_URL
+
+    const options: ChatGPTAPIOptions = {
+      apiKey: process.env.OPENAI_API_KEY,
+      completionParams: { model },
+      debug: !disableDebug,
+    }
+
+    // increase max token limit if use gpt-4
+    if (model.toLowerCase().includes('gpt-4')) {
+      // if use 32k model
+      if (model.toLowerCase().includes('32k')) {
+        options.maxModelTokens = 32768
+        options.maxResponseTokens = 8192
+      }
+      else {
+        options.maxModelTokens = 8192
+        options.maxResponseTokens = 2048
+      }
+    }
+
+    if (isNotEmptyString(OPENAI_API_BASE_URL))
+      options.apiBaseUrl = `${OPENAI_API_BASE_URL}/v1`
+
+    setupProxy(options)
+
+    api = new ChatGPTAPI({ ...options })
     apiModel = 'ChatGPTAPI'
   }
   else {
     const options: ChatGPTUnofficialProxyAPIOptions = {
       accessToken: process.env.OPENAI_ACCESS_TOKEN,
       apiReverseProxyUrl: isNotEmptyString(process.env.API_REVERSE_PROXY) ? process.env.API_REVERSE_PROXY : 'https://ai.fakeopen.com/api/conversation',
-      model: defaultModel,
+      model,
       debug: !disableDebug,
     }
 
@@ -104,32 +107,36 @@ function createChatGPTAPI(selectedModel: string): ChatGPTAPI {
 })()
 
 async function chatReplyProcess(options: RequestOptions) {
-  const { message, lastContext, process, systemMessage, temperature, top_p, model: userModel } = options
-  try {
-    let options: SendMessageOptions = { timeoutMs }
-    const selectedModel = isNotEmptyString(userModel) ? userModel : defaultModel
+  const { message, lastContext, process, systemMessage, temperature, top_p, model: customModel } = options
+  const activeModel = customModel || model
+  const modelConfig = getModelConfig(activeModel)
 
-    // 如果用户选择了不同模型，动态创建对应的 API 实例
-    let currentApi = api
-    if (apiModel === 'ChatGPTAPI' && isNotEmptyString(userModel) && userModel !== defaultModel) {
-      currentApi = createChatGPTAPI(userModel)
-    }
+  try {
+    let sendOptions: SendMessageOptions = { timeoutMs }
 
     if (apiModel === 'ChatGPTAPI') {
       if (isNotEmptyString(systemMessage))
-        options.systemMessage = systemMessage
-      options.completionParams = { model: selectedModel, temperature, top_p }
+        sendOptions.systemMessage = systemMessage
+
+      sendOptions.completionParams = {
+        model: activeModel,
+        temperature,
+        top_p,
+      }
+
+      sendOptions.maxModelTokens = modelConfig.maxModelTokens
+      sendOptions.maxResponseTokens = modelConfig.maxResponseTokens
     }
 
     if (lastContext != null) {
       if (apiModel === 'ChatGPTAPI')
-        options.parentMessageId = lastContext.parentMessageId
+        sendOptions.parentMessageId = lastContext.parentMessageId
       else
-        options = { ...lastContext }
+        sendOptions = { ...lastContext }
     }
 
-    const response = await currentApi.sendMessage(message, {
-      ...options,
+    const response = await api.sendMessage(message, {
+      ...sendOptions,
       onProgress: (partialResponse) => {
         process?.(partialResponse)
       },
