@@ -59,6 +59,7 @@ export default {
     name: 'Имя',
     description: 'Описание',
     role: 'Роль',
+    model: 'Модель',
     temperature: 'Температура',
     top_p: 'Top_p',
     resetUserInfo: 'Сбросить информацию о пользователе',

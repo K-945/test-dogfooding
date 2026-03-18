@@ -14,6 +14,30 @@ const { HttpsProxyAgent } = httpsProxyAgent
 
 dotenv.config()
 
+interface ModelConfig {
+  maxModelTokens: number
+  maxResponseTokens: number
+}
+
+const MODEL_CONFIGS: Record<string, ModelConfig> = {
+  'gpt-3.5-turbo': { maxModelTokens: 4096, maxResponseTokens: 2048 },
+  'gpt-3.5-turbo-0301': { maxModelTokens: 4096, maxResponseTokens: 2048 },
+  'gpt-4': { maxModelTokens: 8192, maxResponseTokens: 2048 },
+  'gpt-4-0314': { maxModelTokens: 8192, maxResponseTokens: 2048 },
+  'gpt-4-32k': { maxModelTokens: 32768, maxResponseTokens: 8192 },
+  'gpt-4-32k-0314': { maxModelTokens: 32768, maxResponseTokens: 8192 },
+}
+
+function getModelConfig(modelName: string): ModelConfig {
+  const lowerModel = modelName.toLowerCase()
+  for (const key of Object.keys(MODEL_CONFIGS)) {
+    if (lowerModel.includes(key)) {
+      return MODEL_CONFIGS[key]
+    }
+  }
+  return MODEL_CONFIGS['gpt-3.5-turbo']
+}
+
 const ErrorCodeMessage: Record<string, string> = {
   401: '[OpenAI] 提供错误的API密钥 | Incorrect API key provided',
   403: '[OpenAI] 服务器拒绝访问，请稍后再试 | Server refused to access, please try again later',
@@ -83,25 +107,36 @@ let api: ChatGPTAPI | ChatGPTUnofficialProxyAPI
 })()
 
 async function chatReplyProcess(options: RequestOptions) {
-  const { message, lastContext, process, systemMessage, temperature, top_p } = options
+  const { message, lastContext, process, systemMessage, temperature, top_p, model: customModel } = options
+  const activeModel = customModel || model
+  const modelConfig = getModelConfig(activeModel)
+
   try {
-    let options: SendMessageOptions = { timeoutMs }
+    let sendOptions: SendMessageOptions = { timeoutMs }
 
     if (apiModel === 'ChatGPTAPI') {
       if (isNotEmptyString(systemMessage))
-        options.systemMessage = systemMessage
-      options.completionParams = { model, temperature, top_p }
+        sendOptions.systemMessage = systemMessage
+
+      sendOptions.completionParams = {
+        model: activeModel,
+        temperature,
+        top_p,
+      }
+
+      sendOptions.maxModelTokens = modelConfig.maxModelTokens
+      sendOptions.maxResponseTokens = modelConfig.maxResponseTokens
     }
 
     if (lastContext != null) {
       if (apiModel === 'ChatGPTAPI')
-        options.parentMessageId = lastContext.parentMessageId
+        sendOptions.parentMessageId = lastContext.parentMessageId
       else
-        options = { ...lastContext }
+        sendOptions = { ...lastContext }
     }
 
     const response = await api.sendMessage(message, {
-      ...options,
+      ...sendOptions,
       onProgress: (partialResponse) => {
         process?.(partialResponse)
       },

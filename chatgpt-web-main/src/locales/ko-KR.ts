@@ -59,6 +59,7 @@ export default {
     name: '이름',
     description: '설명',
     role: '역할',
+    model: '모델',
     temperature: '온도',
     top_p: 'Top_p',
     resetUserInfo: '사용자 정보 초기화',

@@ -59,6 +59,7 @@ export default {
     name: '名稱',
     description: '描述',
     role: '角色設定',
+    model: '模型',
     temperature: 'Temperature',
     top_p: 'Top_p',
     resetUserInfo: '重設使用者資訊',
